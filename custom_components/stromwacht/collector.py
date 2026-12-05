@@ -8,7 +8,6 @@ Stundenwechsel und Nachtminimum.
 from __future__ import annotations
 
 import asyncio
-import inspect
 import logging
 from collections import deque
 from datetime import timedelta
@@ -61,16 +60,6 @@ _LOGGER = logging.getLogger(__name__)
 # Bewusst ohne Typ-Parameter: ConfigEntry ist erst ab HA 2024 generisch.
 StromWachtConfigEntry = ConfigEntry
 
-# HA hat 2025.1 die Argument-Reihenfolge von async_track_state_change_event gedreht.
-_TRACK_PARAMS = list(inspect.signature(async_track_state_change_event).parameters)
-
-
-def _track_change(hass: HomeAssistant, action, entity_ids: list[str]):
-    """Zustandswechsel-Listener unabhängig von der HA-Version registrieren."""
-    if _TRACK_PARAMS[1] == "action":
-        return async_track_state_change_event(hass, action, entity_ids)
-    return async_track_state_change_event(hass, entity_ids, action)
-
 
 def _setting(entry: ConfigEntry, key: str, default=None):
     """Optionen schlagen Konfiguration — Optionen lassen sich live ändern."""
@@ -118,9 +107,12 @@ def _haus_aus_entry(entry: ConfigEntry) -> HouseConfig | None:
     entity = _setting(entry, CONF_HAUS_ENTITY)
     if not entity:
         return None
+    # „Zähler-Check“ bleibt standardmäßig aus: Misst der Zähler den Netzaustausch
+    # (negativ bei Einspeisung), würde die Regel ständig anschlagen. Wer sie
+    # braucht, wählt sie unter Optionen ausdrücklich ab (Default = aus).
     return HouseConfig(
         p_entity=entity,
-        regeln_aus=frozenset(_setting(entry, CONF_HAUS_REGELN_AUS, []) or []),
+        regeln_aus=frozenset(_setting(entry, CONF_HAUS_REGELN_AUS, ["zaehler"]) or []),
     )
 
 
@@ -162,10 +154,13 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store = Store(hass, STORE_VERSION, f"{DOMAIN}_{entry.entry_id}")
         self._saved_stand: tuple | None = None
         self._unsub: list = []
+        self._melden: set = set()  # laufende Benachrichtigungs-Tasks
         self._haus_zeiten: deque = deque(maxlen=10)
         self.haus_langsam = False
         self._last_publish = None
+        self._last_eval = None  # Zeit der letzten Bewertung (Doppel-Runden-Schutz)
         self._last_sig: tuple | None = None
+        self._unbekannt: set = set()  # Entitäten mit unlesbarem Wert (einmalige Warnung)
 
         super().__init__(
             hass,
@@ -192,7 +187,9 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._haus_entity and self._haus_entity not in ziele:
             ziele.append(self._haus_entity)
         if ziele:
-            self._unsub.append(_track_change(self.hass, self._on_change, ziele))
+            self._unsub.append(
+                async_track_state_change_event(self.hass, ziele, self._on_change)
+            )
             # Der Listener sieht nur künftige Wechsel — nach einem Neustart
             # müssen die schon vorhandenen Werte einmal gelesen werden.
             for entity_id in ziele:
@@ -205,6 +202,9 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for unsub in self._unsub:
             unsub()
         self._unsub = []
+        for task in self._melden:
+            task.cancel()
+        self._melden = set()
 
     def _importieren(self, data) -> None:
         if not isinstance(data, dict):
@@ -225,9 +225,9 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_save_now(self) -> None:
         """Baselines sofort sichern (vor Reload und Entladen)."""
-        self._saved_stand = self._stand()
         try:
             await self._store.async_save(self._export())
+            self._saved_stand = self._stand()
         except Exception:  # noqa: BLE001
             _LOGGER.exception("StromWacht-Baselines konnten nicht gespeichert werden")
 
@@ -254,14 +254,25 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if changed:
             now = dt_util.now()
             ereignisse = self._runde(now)
-            self._publish(now, force=bool(ereignisse))
+            self._publish(now, force=any(art == ALARM for art, _ in ereignisse))
 
     def _verarbeiten(self, state) -> bool:
         try:
-            wert = float(state.state)
-        except (ValueError, TypeError):
+            # Geräte melden teils „12,5“ oder „12.5 W“ — beides normalisieren.
+            wert = float(str(state.state).replace(",", ".").split()[0])
+        except (ValueError, TypeError, IndexError):
+            if state.entity_id not in self._unbekannt:
+                self._unbekannt.add(state.entity_id)
+                _LOGGER.warning(
+                    "StromWacht: Wert von %s ist nicht lesbar (%r) – Messwert übersprungen",
+                    state.entity_id,
+                    state.state,
+                )
             return False  # unavailable/unknown: läuft über die Verfallszeit ab
-        now = dt_util.as_local(state.last_updated)
+        self._unbekannt.discard(state.entity_id)
+        last = state.last_updated
+        now = last if last.tzinfo else last.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        now = dt_util.as_local(now)
 
         if state.entity_id == self._haus_entity:
             self.haus.feed_house(now, wert)
@@ -278,14 +289,19 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     def _haus_ist_langsam(self) -> bool:
-        """Median der Abstände der letzten Zähler-Updates über der Grenze → träg."""
+        """75. Perzentil der Abstände über der Grenze → träg.
+
+        Ein Perzentil statt des Medians: Nach einem Reconnect folgen oft
+        mehrere schnelle Updates, die einen eigentlich trägen Zähler
+        nicht „schnell“ aussehen lassen dürfen.
+        """
         zeiten = list(self._haus_zeiten)
         if len(zeiten) < 4:
             return False
         abstaende = sorted(
             (b - a).total_seconds() for a, b in zip(zeiten, zeiten[1:])
         )
-        return abstaende[len(abstaende) // 2] > LANGSAM_SEKUNDEN
+        return abstaende[int(len(abstaende) * 0.75)] > LANGSAM_SEKUNDEN
 
     # ------------------------------------------------------------------
     # Bewertung
@@ -294,6 +310,11 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def _runde(self, now) -> list[TrackerEvent]:
         """Alle Wächter bewerten. Liefert neue, verschärfte oder verschwundene Meldungen."""
+        # Der 60-s-Takt und Zustandswechsel können dicht beieinander liegen;
+        # die Bewertung ist teuer genug, dass zweimal pro Sekunde nicht nötig ist.
+        if self._last_eval is not None and (now - self._last_eval).total_seconds() < 5:
+            return []
+        self._last_eval = now
         befunde = []
         for watch in self.kreise.values():
             befunde += watch.tick(now)
@@ -317,7 +338,9 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 },
             )
         if wechsel or pushes:
-            self.hass.async_create_task(self._async_melden(wechsel, pushes))
+            task = self.hass.async_create_task(self._async_melden(wechsel, pushes))
+            self._melden.add(task)
+            task.add_done_callback(self._melden.discard)
         return wechsel
 
     def _wechsel(self, befunde: list) -> list[TrackerEvent]:

@@ -37,7 +37,10 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
                 [StaticPathConfig(url, pfad, cache_headers=False)]
             )
         else:
-            await hass.http.async_register_static_path(url, pfad, cache_headers=False)
+            # HA vor 2024.7 kennt nur die synchrone Variante.
+            await hass.async_add_executor_job(
+                hass.http.register_static_path, url, pfad, False
+            )
     return True
 
 

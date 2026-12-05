@@ -51,6 +51,20 @@ kopieren und Home Assistant neu starten.
 3. Unter *Optionen* folgen die Grundeinstellungen (Haus-Leistung vom Lesekopf,
    Push-Dienst, Empfindlichkeit, Ruhezeit) und weitere Kreise.
 
+### Welche Geräte passen?
+
+| Gerät | Sensoren | Kreise |
+|---|---|---|
+| WLAN-Steckdose (Shelly, Tasmota, ESPHome) | `power`, `voltage`, `current` | 1 Kreis, alle Regeln |
+| Zigbee-Steckdose (ZHA, Hue, Aqara …) | `active_power` (W), teils `instantaneous_demand` | 1 Kreis, P-Regeln; Spannung/Strom-Regeln bleiben aus |
+| Shelly 3EM / 3EM Pro | `a_current`/`b_current`/`c_current`, `a_voltage`…, `a_act_power`… | **3 Kreise** (Phase A, B, C) + Summen-`power` als Haus-Zähler |
+| IR-Lesekopf (Tasmota, vzlogger, DIY) | `power` (W) oder kWh-Stand | Haus-Zähler; Spitzenregel nur bei ≤ 30 s Meldezeit |
+| Shelly Plug S / Plus Plug S | `power`, `voltage`, `current` | 1 Kreis, alle Regeln |
+
+Werte mit Komma („12,5“) oder Einheit („12.5 W“) werden korrekt gelesen.
+Melden Steckdosen nur bei Änderung, laufen die P-Regeln weiter; nach 15 Minuten
+ohne Update gelten die Werte als veraltet und die Regeln schweigen.
+
  Absolute Regeln (Spannung, Strom, Kurzlauf, Dauerläufer) greifen ab der ersten
 Minute. Gelernte Regeln brauchen **drei Tage** mit Daten und zeigen vorher
 „sammelt noch Basisdaten“.
@@ -74,6 +88,10 @@ liegen bei 0,1–0,5 Ω, lange 1,5-mm²-Leitungen darüber. Die Messunschärfe d
 Steckdose ist etwa ±0,3 Ω, deshalb braucht die Regel einen Lasthub von
 mindestens 8 A und warnt erst nach drei Messungen am Stück. Ein erhöhter
 Wert heißt: Stecker und Kupplung prüfen, nicht: Es brennt.
+
+**Zähler-Check** (Steckdosen melden mehr als das Haus) ist **standardmäßig aus**:
+Misst der Lesekopf den Netzaustausch (negativ bei Einspeisung), würde die Regel
+ständig anschlagen. Wer sie braucht, aktiviert sie unter *Optionen* ausdrücklich.
 
 ## Entitäten
 

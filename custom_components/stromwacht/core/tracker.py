@@ -70,10 +70,9 @@ class AlarmTracker:
                 continue
             if key in self._pending:
                 del self._pending[key]  # nie verschickt → still verklungen
-            elif (
-                self._sent_within(key, now, 24 * 3600)
-                and not self._sent_within(key, now, self.cooldown_s)
-            ):
+            elif self._sent_within(key, now, self.cooldown_s):
+                pass  # kurzes Flattern: keine eigene Entwarnung
+            elif key in self._sent:
                 # Nur ein Alarm, der mindestens eine Cooldown-Phase aktiv war,
                 # bekommt eine Entwarnung. Sonst erzeugte jedes Flappen zwei
                 # Pushes, und die Cooldown-Zeit würde sich verschieben.
@@ -89,8 +88,7 @@ class AlarmTracker:
             return []
         events: list[Event] = []
         for key, (kind, f) in self._pending.items():
-            if kind == ALARM:
-                self._sent[key] = now
+            self._sent[key] = now
             events.append((kind, f))
         self._pending.clear()
         events.sort(key=lambda e: -STATES.index(e[1].state))

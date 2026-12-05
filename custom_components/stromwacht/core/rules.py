@@ -215,8 +215,11 @@ class KreisWatch:
                 self._i_hist.clear()
                 self._night_date = None
             # Strom fließt mit dem letzten bekannten Wert bis zum neuen
-            # Zeitpunkt; nach einer Lücke wird nichts mehr angesetzt.
-            if dt <= STALE_SEKUNDEN and self._cur_hour is not None and self.p is not None:
+            # Zeitpunkt; nach einer Lücke wird nichts mehr angesetzt. Die
+            # Beobachtungszeit zählt auch über den Stundenwechsel hinweg, damit
+            # der Rollover (0,5–1,5 h) die Stunde sauber als unvollständig
+            # verwerfen kann — sonst ginge sie ganz verloren.
+            if dt <= STALE_SEKUNDEN and self.p is not None:
                 self._hour_wh += self.p * dt / 3600
                 self._hour_observed += dt
         self._last_ts = now
@@ -345,12 +348,14 @@ class KreisWatch:
             self._run_peak = p
             self._cycle_times.append(now)
 
-        # Dauerläufer: durchgehend über der Schwelle
+        # Dauerläufer: durchgehend über der Schwelle. Ohne Hysterese nach
+        # unten — ein Gerät, das um die Schwelle pendelt (60 W bei 100 W
+        # Schwelle), darf keinen endlosen „Dauerläufer seit X h“ erzeugen.
         dauerlauf_w = self.cfg.dauerlauf_w
         if dauerlauf_w > 0 and p >= dauerlauf_w:
             if self._run_since is None:
                 self._run_since = now
-        elif p < dauerlauf_w * 0.5:
+        elif dauerlauf_w > 0:
             self._run_since = None
 
         # Nachtminimum (02–05 Uhr), Abdeckung in Sekunden statt Ticks
@@ -393,14 +398,18 @@ class KreisWatch:
 
     def _track_current(self, now: datetime) -> None:
         self._i_hist.append((now, self.i))
-        # Sprung: Vergleich mit dem Wert von vor rund zwei Sekunden
+        # Sprung: Vergleich mit dem Wert von vor rund zwei Sekunden. Bei
+        # selten meldenden Steckdosen ist der älteste Wert im Puffer weit weg
+        # — dann ist jede Änderung ein „Sprung“, deshalb erst ab ~1 Hz bewerten.
         ref = None
         grenze = now - timedelta(seconds=1.5)
         for ts, value in self._i_hist:
             if ts > grenze:
                 break
             ref = value
-        if ref is None or self.i - ref < self.cfg.sprung_a:
+        if ref is None or (now - grenze).total_seconds() > 5:
+            return
+        if self.i - ref < self.cfg.sprung_a:
             return
         # Ein einzelner Anlauf darf nicht mehrfach gezählt werden, während das
         # Vergleichsfenster über die Flanke wandert.
@@ -457,6 +466,7 @@ class KreisWatch:
     def _r_reset(self) -> None:
         self.r_ohm = None
         self.r_leerlauf_v = None
+        self.r_hub_a = None  # sonst zeigt die Entität den Hub des alten Fensters
         self._r_bad = 0
         self._r_since = None
 
@@ -631,7 +641,8 @@ class HouseWatch:
 
         self._night_date = None
         self._night_min = float("inf")
-        self._night_ticks = 0
+        self._night_observed = 0.0
+        self._last_night_ts: datetime | None = None
         self._streak: dict[str, int] = {}
         self._seit: dict[str, datetime] = {}
         self._timed: dict[str, tuple[Finding, datetime]] = {}
@@ -658,19 +669,20 @@ class HouseWatch:
 
     def tick(self, now: datetime, slow: bool = False) -> list[Finding]:
         """Minuten-Takt. `slow` = Zähler meldet seltener als alle 30 s."""
+        self._timed = {k: v for k, v in self._timed.items() if now <= v[1]}
+        out: list[Finding] = [f for f, _ in self._timed.values()]
         if not _fresh(self._p_ts, now):
-            for regel in ("haus_spitze", "rest", "zaehler"):
-                self._drop(regel)
-            self.rest = None
-            self._timed = {k: v for k, v in self._timed.items() if now <= v[1]}
-            return [f for f, _ in self._timed.values()]
+            # Ohne Hausleistung sind Spitze und Nachtminimum nicht bewertbar.
+            # Rest und Zähler-Check tragen die Steckdosen-Updates allein —
+            # sie bleiben aktiv, solange frische Plugs da sind.
+            self._drop("haus_spitze")
+            self._night(now)
+            out += self._plugs(now)
+            return out
 
         # Vor dem Zusammenstellen der Liste: ein frisch bewertetes Nachtminimum
         # gehört noch in diesen Takt.
         self._night(now)
-        self._timed = {k: v for k, v in self._timed.items() if now <= v[1]}
-        out: list[Finding] = [f for f, _ in self._timed.values()]
-
         sens = self.g.sensitivity
 
         # I – Spitze gegen die übliche Leistung dieser Uhrzeit. Ein träger
@@ -696,16 +708,24 @@ class HouseWatch:
                     )
                 )
 
-        # K/L – Steckdosen gegen das Haus
+        out += self._plugs(now)
+        return out
+
+    def _plugs(self, now: datetime) -> list[Finding]:
+        """K/L – Steckdosen gegen das Haus. Läuft auch ohne frische Hausleistung."""
+        out: list[Finding] = []
+        sens = self.g.sensitivity
+        # 20 min statt 15: Ein Zähler, der exakt alle 15 min meldet, darf
+        # durch den 60-s-Takt nicht ständig aus dem Fenster rutschen.
         frisch = [
             p
             for ts, p in self.plugs.values()
-            if (now - ts).total_seconds() <= STALE_SEKUNDEN
+            if (now - ts).total_seconds() <= STALE_SEKUNDEN + 300
         ]
         self.plugsum = sum(frisch)
         if frisch:
-            self.rest = self.p - self.plugsum
-            if self.cfg.regel_aktiv("rest"):
+            self.rest = (self.p - self.plugsum) if self.p is not None else None
+            if self.cfg.regel_aktiv("rest") and self.rest is not None:
                 score = self._rest.add_and_score(now.hour, self.rest, sens, floor=0.0)
                 if (
                     score.n
@@ -732,7 +752,10 @@ class HouseWatch:
             else:
                 self._drop("rest")
             if self.cfg.regel_aktiv("zaehler"):
-                if self.plugsum > self.p * 1.10 + 50:
+                # Nur sinnvoll, wenn das Haus positiv misst (Verbrauch statt
+                # Netzaustausch) — bei negativer Hausleistung (Einspeisung)
+                # würde die Regel immer anschlagen.
+                if self.p is not None and self.p > 0 and self.plugsum > self.p * 1.10 + 50:
                     self._bump("zaehler", now)
                 else:
                     self._drop("zaehler")
@@ -755,25 +778,37 @@ class HouseWatch:
             self.rest = None
             self._drop("rest")
             self._drop("zaehler")
-
         return out
 
     def _night(self, now: datetime) -> None:
         if NACHT_VON <= now.hour < NACHT_BIS:
+            if not _fresh(self._p_ts, now):
+                # Ohne Hausleistung ist das Minimum nicht aussagekräftig —
+                # den begonnenen Block verwerfen, nicht fortschreiben.
+                self._night_date = None
+                self._night_observed = 0.0
+                self._last_night_ts = None
+                return
             if self._night_date != now.date():
                 self._night_date = now.date()
                 self._night_min = float("inf")
-                self._night_ticks = 0
+                self._night_observed = 0.0
+                self._last_night_ts = None
+            if self._last_night_ts is not None:
+                dt = (now - self._last_night_ts).total_seconds()
+                if dt <= STALE_SEKUNDEN:
+                    self._night_observed += dt
+            self._last_night_ts = now
             self._night_min = min(self._night_min, self.p)
-            self._night_ticks += 1
         elif self._night_date is not None:
             self._close_night(now)
 
     def _close_night(self, now: datetime) -> None:
         self._night_date = None
-        ticks, minimum = self._night_ticks, self._night_min
-        self._night_ticks = 0
-        if ticks < 60 or minimum == float("inf"):
+        beobachtet, minimum = self._night_observed, self._night_min
+        self._night_observed = 0.0
+        self._last_night_ts = None
+        if beobachtet < 3600 or minimum == float("inf"):
             return  # zu wenig Daten in der Nacht
         self.night_mins.append(minimum)
         self.closed_nights += 1

@@ -95,7 +95,7 @@ class ZaehlerTest(unittest.TestCase):
 
 class NachtTest(unittest.TestCase):
     def nacht(self, w, tag, minimum):
-        return takten(w, datetime(2026, 11, 1 + tag, 2, 0), float(minimum), minuten=181)
+        return takten(w, datetime(2026, 11, 1 + tag, 2, 0), float(minimum), minuten=182)
 
     def test_gestiegenes_nachtminimum(self):
         w = HouseWatch(HouseConfig())

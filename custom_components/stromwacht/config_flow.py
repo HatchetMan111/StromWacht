@@ -9,6 +9,13 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+try:
+    # self.config_entry gibt es erst ab HA 2024.12; für ältere Versionen
+    # existiert diese Basisklasse (holt den Eintrag über self.handler).
+    from homeassistant.config_entries import OptionsFlowWithConfigEntry as _OptionsFlowBase
+except ImportError:  # HA 2024.12+
+    _OptionsFlowBase = OptionsFlow
+
 from .const import (
     CONF_BASELINE_DAYS,
     CONF_DAUERLAUF_H,
@@ -123,7 +130,7 @@ class StromWachtConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=_kreis_schema())
 
 
-class StromWachtOptionsFlow(OptionsFlow):
+class StromWachtOptionsFlow(_OptionsFlowBase):
     """Grundeinstellungen, danach Kreise hinzufügen, bearbeiten oder entfernen."""
 
     def __init__(self) -> None:
@@ -131,16 +138,24 @@ class StromWachtOptionsFlow(OptionsFlow):
         self._kreise: list[dict[str, Any]] = []
         self._edit_name: str | None = None
 
+    @property
+    def _entry(self) -> ConfigEntry:
+        """ConfigEntry unabhängig von der HA-Version holen."""
+        try:
+            return self.config_entry
+        except AttributeError:  # HA vor 2024.12
+            return self.hass.config_entries.async_get_entry(self.handler)
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         if user_input is None:
             return self.async_show_form(step_id="init", data_schema=self._global_schema())
         self._global = user_input
-        self._kreise = [dict(k) for k in (_current(self.config_entry, CONF_KREISE, []) or [])]
+        self._kreise = [dict(k) for k in (_current(self._entry, CONF_KREISE, []) or [])]
         return await self.async_step_menu()
 
     @callback
     def _global_schema(self) -> vol.Schema:
-        e = self.config_entry
+        e = self._entry
         ruhe = (_current(e, CONF_RUHE_VON, DEFAULT_RUHE[0]), _current(e, CONF_RUHE_BIS, DEFAULT_RUHE[1]))
         return vol.Schema(
             {
@@ -179,10 +194,7 @@ class StromWachtOptionsFlow(OptionsFlow):
         if self._kreise:
             optionen.append("kreis_bearbeiten")
         optionen.append("abschliessen")
-        try:
-            return self.async_show_menu(next_step_id="menu", menu_options=optionen)
-        except TypeError:  # HA vor 2024.4
-            return self.async_show_menu(step_id="menu", menu_options=optionen)
+        return self.async_show_menu(step_id="menu", menu_options=optionen)
 
     async def async_step_kreis_hinzu(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
@@ -220,7 +232,8 @@ class StromWachtOptionsFlow(OptionsFlow):
             if user_input.get(_LOESCHEN):
                 self._kreise.remove(aktuell)
                 return await self.async_step_menu()
-            kreis = _kreis_aus_form(user_input)
+            daten = {k: v for k, v in user_input.items() if k != _LOESCHEN}
+            kreis = _kreis_aus_form(daten)
             if _name_doppelt(kreis[CONF_NAME], self._kreise, ausnahme=aktuell[CONF_NAME]):
                 return self.async_show_form(step_id="kreis_edit", data_schema=schema, errors={"base": "name_doppelt"})
             self._kreise[self._kreise.index(aktuell)] = kreis
@@ -228,6 +241,11 @@ class StromWachtOptionsFlow(OptionsFlow):
         return self.async_show_form(step_id="kreis_edit", data_schema=schema)
 
     async def async_step_abschliessen(self, user_input: dict[str, Any] | None = None):
+        if not self._kreise:
+            # Ohne Kreis wäre die Integration ein No-op — lieber hier stoppen.
+            return self.async_show_form(
+                step_id="abschliessen", data_schema=vol.Schema({}), errors={"base": "keine_kreise"}
+            )
         return self.async_create_entry(
             title="", data={**self._global, CONF_KREISE: self._kreise}
         )

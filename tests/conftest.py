@@ -73,13 +73,18 @@ def dienst_mitschrift(hass):
     return aufrufe
 
 
-def mitschrift_fuer(aufrufe, dienst, notification_id):
-    """Daten aller Aufrufe eines persistent_notification-Dienstes mit dieser ID."""
+def mitschrift_fuer(aufrufe, dienst, notification_id=None, kreis=None):
+    """Daten aller Aufrufe eines persistent_notification-Dienstes.
+
+    Ohne `notification_id`: alle Aufrufe des Dienstes (die ID enthält einen
+    Hash und ist nicht Teil der Test-Schnittstelle).
+    """
     return [
         daten
         for domain, service, daten in aufrufe
         if (domain, service) == ("persistent_notification", dienst)
-        and daten.get("notification_id") == notification_id
+        and (notification_id is None or daten.get("notification_id") == notification_id)
+        and (kreis is None or kreis in daten.get("title", ""))
     ]
 
 

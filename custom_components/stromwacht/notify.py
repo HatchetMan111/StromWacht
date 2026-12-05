@@ -1,6 +1,7 @@
 """Meldewege: dauerhafte HA-Meldung immer sofort, Push optional und ruhigezeitfähig."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import unicodedata
@@ -18,10 +19,16 @@ _UMLAUTE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 
 
 def _slug(text: str) -> str:
-    """Stabile ID für die dauerhafte Meldung: „Küche:ueberstrom“ → „kueche_ueberstrom“."""
+    """Stabile ID für die dauerhafte Meldung: „Küche:ueberstrom“ → „kueche_ueberstrom…“.
+
+    Der Endung anhängende Kurz-Hash verhindert Kollisionen, wenn zwei
+    Kreise nach dem Slug gleich hießen (z. B. „Küche“ und „Kueche“).
+    """
     text = text.lower().translate(_UMLAUTE)
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-    return re.sub(r"[^a-z0-9]+", "_", text).strip("_")[:80]
+    slug = re.sub(r"[^a-z0-9]+", "_", text).strip("_")[:60]
+    hash_ = hashlib.sha1(text.encode("utf-8")).hexdigest()[:6]
+    return f"{slug}_{hash_}"
 
 
 def _titel(finding: Finding) -> str:
