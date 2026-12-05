@@ -1,0 +1,22 @@
+{
+  "name": "stromwacht-card",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Lovelace-Karte für die StromWacht-Integration (React + Vite)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:ha": "vite build && cp dist/stromwacht-card.js ../custom_components/stromwacht/stromwacht-card.js",
+    "build:demo": "vite build --config vite.demo.config.js",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}

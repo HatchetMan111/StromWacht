@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up StromWacht",
+        "description": "Create the first circuit – usually a smart plug with current and voltage sensing. More circuits and the house meter are added later under „Options“.",
+        "data": {
+          "name": "Circuit name",
+          "p_entity": "Power (W)",
+          "i_entity": "Current (A, optional)",
+          "u_entity": "Voltage (V, optional)",
+          "max_a": "Current limit in A (empty = rule off)",
+          "dauerlauf_h": "Continuous run: hours above 100 W (0 = rule off)",
+          "r_ohm": "Supply resistance: limit in Ω (0 = rule off)",
+          "regeln_aus": "Disable rules for this circuit"
+        }
+      }
+    },
+    "error": {
+      "name_doppelt": "This name is already used by another circuit."
+    },
+    "abort": {
+      "already_configured": "StromWacht is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "StromWacht – basic settings",
+        "description": "What StromWacht cannot do: detect fires, arcing or earth leakage. RCD, smoke detectors and an electrician remain responsible.",
+        "data": {
+          "haus_entity": "House power (e.g. IR meter head, optional)",
+          "haus_regeln_aus": "Disable house rules",
+          "notify_service": "Push service (e.g. notify.mobile_app_phone, empty = HA notification only)",
+          "sensitivity": "Sensitivity (z-score threshold)",
+          "baseline_days": "Learning period (days)",
+          "ruhe_von": "Quiet hours start (full hour)",
+          "ruhe_bis": "Quiet hours end (full hour)"
+        }
+      },
+      "kreis_hinzu": {
+        "title": "Add circuit",
+        "description": "A plug with its sensors. Power is mandatory; current and voltage unlock their rules.",
+        "data": {
+          "name": "Circuit name",
+          "p_entity": "Power (W)",
+          "i_entity": "Current (A, optional)",
+          "u_entity": "Voltage (V, optional)",
+          "max_a": "Current limit in A (empty = rule off)",
+          "dauerlauf_h": "Continuous run: hours above 100 W (0 = rule off)",
+          "r_ohm": "Supply resistance: limit in Ω (0 = rule off)",
+          "regeln_aus": "Disable rules for this circuit"
+        }
+      },
+      "kreis_bearbeiten": {
+        "title": "Edit circuit",
+        "description": "Which circuit do you want to change?",
+        "data": {
+          "name": "Circuit"
+        }
+      },
+      "kreis_edit": {
+        "title": "Edit circuit",
+        "data": {
+          "name": "Circuit name",
+          "p_entity": "Power (W)",
+          "i_entity": "Current (A, optional)",
+          "u_entity": "Voltage (V, optional)",
+          "max_a": "Current limit in A (empty = rule off)",
+          "dauerlauf_h": "Continuous run: hours above 100 W (0 = rule off)",
+          "r_ohm": "Supply resistance: limit in Ω (0 = rule off)",
+          "regeln_aus": "Disable rules for this circuit",
+          "loeschen": "Remove this circuit"
+        }
+      },
+      "menu": {
+        "title": "Manage circuits",
+        "menu_options": {
+          "kreis_hinzu": "Add circuit",
+          "kreis_bearbeiten": "Edit or remove circuit",
+          "abschliessen": "Done – save"
+        }
+      }
+    },
+    "error": {
+      "name_doppelt": "This name is already used by another circuit."
+    }
+  },
+  "selector": {
+    "regeln_kreis": {
+      "options": {
+        "spannung": "Voltage outside 207–253 V",
+        "ueberstrom": "Current above limit",
+        "spruenge": "More current jumps than usual",
+        "zyklen": "More switching cycles than usual",
+        "kurzlauf": "Device short-cycling",
+        "dauerlauf": "Continuous run",
+        "nachtminimum": "Night minimum increased",
+        "stundenenergie": "Unusual hourly consumption",
+        "zuleitung": "Supply resistance elevated (experimental)"
+      }
+    },
+    "regeln_haus": {
+      "options": {
+        "haus_spitze": "Unusual peak in the house",
+        "haus_nachtminimum": "House night minimum increased",
+        "rest": "Unmetered consumption increased",
+        "zaehler": "Plugs and meter do not match"
+      }
+    }
+  }
+}

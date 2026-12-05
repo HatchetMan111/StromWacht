@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "StromWacht einrichten",
+        "description": "Lege den ersten Kreis an – meist eine Steckdose mit Strom- und Spannungsmessung. Weitere Kreise und den Haus-Zähler fügst du später unter „Optionen“ hinzu.",
+        "data": {
+          "name": "Name des Kreises",
+          "p_entity": "Leistung (W)",
+          "i_entity": "Strom (A, optional)",
+          "u_entity": "Spannung (V, optional)",
+          "max_a": "Strom-Grenzwert in A (leer = Regel aus)",
+          "dauerlauf_h": "Dauerläufer: Stunden über 100 W (0 = Regel aus)",
+          "r_ohm": "Zuleitungswiderstand: Grenze in Ω (0 = Regel aus)",
+          "regeln_aus": "Regeln für diesen Kreis abschalten"
+        }
+      }
+    },
+    "error": {
+      "name_doppelt": "Dieser Name wird bereits von einem anderen Kreis verwendet."
+    },
+    "abort": {
+      "already_configured": "StromWacht ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "StromWacht – Grundeinstellungen",
+        "description": "Was StromWacht nicht kann: Brände, Lichtbögen oder Fehlerströme erkennen. Dafür bleiben FI/RCD, Rauchmelder und der Elektriker zuständig.",
+        "data": {
+          "haus_entity": "Haus-Leistung (z. B. IR-Lesekopf, optional)",
+          "haus_regeln_aus": "Haus-Regeln abschalten",
+          "notify_service": "Push-Dienst (z. B. notify.mobile_app_handy, leer = nur HA-Meldung)",
+          "sensitivity": "Empfindlichkeit (Z-Score-Schwelle)",
+          "baseline_days": "Lernzeitraum (Tage)",
+          "ruhe_von": "Ruhezeit beginnt (volle Stunde)",
+          "ruhe_bis": "Ruhezeit endet (volle Stunde)"
+        }
+      },
+      "kreis_hinzu": {
+        "title": "Kreis hinzufügen",
+        "description": "Eine Steckdose mit ihren Sensoren. Leistung ist Pflicht, Strom und Spannung schalten die entsprechenden Regeln frei.",
+        "data": {
+          "name": "Name des Kreises",
+          "p_entity": "Leistung (W)",
+          "i_entity": "Strom (A, optional)",
+          "u_entity": "Spannung (V, optional)",
+          "max_a": "Strom-Grenzwert in A (leer = Regel aus)",
+          "dauerlauf_h": "Dauerläufer: Stunden über 100 W (0 = Regel aus)",
+          "r_ohm": "Zuleitungswiderstand: Grenze in Ω (0 = Regel aus)",
+          "regeln_aus": "Regeln für diesen Kreis abschalten"
+        }
+      },
+      "kreis_bearbeiten": {
+        "title": "Kreis bearbeiten",
+        "description": "Welchen Kreis möchtest du ändern?",
+        "data": {
+          "name": "Kreis"
+        }
+      },
+      "kreis_edit": {
+        "title": "Kreis bearbeiten",
+        "data": {
+          "name": "Name des Kreises",
+          "p_entity": "Leistung (W)",
+          "i_entity": "Strom (A, optional)",
+          "u_entity": "Spannung (V, optional)",
+          "max_a": "Strom-Grenzwert in A (leer = Regel aus)",
+          "dauerlauf_h": "Dauerläufer: Stunden über 100 W (0 = Regel aus)",
+          "r_ohm": "Zuleitungswiderstand: Grenze in Ω (0 = Regel aus)",
+          "regeln_aus": "Regeln für diesen Kreis abschalten",
+          "loeschen": "Diesen Kreis entfernen"
+        }
+      },
+      "menu": {
+        "title": "Kreise verwalten",
+        "menu_options": {
+          "kreis_hinzu": "Kreis hinzufügen",
+          "kreis_bearbeiten": "Kreis bearbeiten oder entfernen",
+          "abschliessen": "Fertig – speichern"
+        }
+      }
+    },
+    "error": {
+      "name_doppelt": "Dieser Name wird bereits von einem anderen Kreis verwendet."
+    }
+  },
+  "selector": {
+    "regeln_kreis": {
+      "options": {
+        "spannung": "Spannung außerhalb 207–253 V",
+        "ueberstrom": "Strom über dem Grenzwert",
+        "spruenge": "Mehr Stromsprünge als sonst",
+        "zyklen": "Mehr Schaltzyklen als sonst",
+        "kurzlauf": "Gerät taktet (Kurzlauf)",
+        "dauerlauf": "Dauerläufer",
+        "nachtminimum": "Nachtminimum gestiegen",
+        "stundenenergie": "Stundenverbrauch ungewöhnlich",
+        "zuleitung": "Zuleitungswiderstand erhöht (experimentell)"
+      }
+    },
+    "regeln_haus": {
+      "options": {
+        "haus_spitze": "Ungewöhnliche Spitze im Haus",
+        "haus_nachtminimum": "Nachtminimum des Hauses gestiegen",
+        "rest": "Unvermessener Verbrauch gestiegen",
+        "zaehler": "Steckdosen und Zähler passen nicht zusammen"
+      }
+    }
+  }
+}

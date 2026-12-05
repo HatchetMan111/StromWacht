@@ -1,0 +1,19 @@
+{
+  "domain": "stromwacht",
+  "name": "StromWacht",
+  "version": "0.1.0",
+  "codeowners": [
+    "@HatchetMan111"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "persistent_notification"
+  ],
+  "documentation": "https://github.com/HatchetMan111/StromWacht",
+  "issue_tracker": "https://github.com/HatchetMan111/StromWacht/issues",
+  "iot_class": "calculated",
+  "requirements": [],
+  "loggers": [
+    "custom_components.stromwacht"
+  ]
+}

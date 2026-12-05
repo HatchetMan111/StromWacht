@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StromWacht Card — Demo</title>
+    <style>
+      :root {
+        --card-background-color: #1c1c20;
+        --primary-text-color: #e1e1e1;
+        --secondary-text-color: #9a9aa2;
+        --divider-color: rgba(255, 255, 255, 0.14);
+        --secondary-background-color: rgba(255, 255, 255, 0.05);
+        --accent-color: #c6f432;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #111114;
+        font-family: "Inter", system-ui, sans-serif;
+        color: var(--primary-text-color);
+      }
+      .wrap { max-width: 760px; margin: 0 auto; }
+      stromwacht-card {
+        display: block;
+        background: var(--card-background-color);
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      stromwacht-card + stromwacht-card { margin-top: 24px; }
+      p.hint { color: #6d6d75; font-size: 12px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <pre id="errbox" style="color:#f44336;font-size:11px;white-space:pre-wrap;display:none"></pre>
+      <stromwacht-card id="card"></stromwacht-card>
+      <stromwacht-card id="card-config"></stromwacht-card>
+      <p class="hint">Demo mit Mock-Daten — in Home Assistant liefert hass die echten Meldungen.</p>
+    </div>
+    <script>
+      window.addEventListener("error", (e) => {
+        const box = document.getElementById("errbox");
+        box.style.display = "block";
+        box.textContent += "FEHLER: " + e.message + "\n  in " + (e.filename || "?") + ":" + e.lineno + "\n";
+      });
+      window.addEventListener("unhandledrejection", (e) => {
+        const box = document.getElementById("errbox");
+        box.style.display = "block";
+        box.textContent += "REJECTION: " + e.reason + "\n";
+      });
+    </script>
+    <script type="module" src="/src/demo/main.jsx"></script>
+  </body>
+</html>
