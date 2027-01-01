@@ -13,7 +13,27 @@ from conftest import (
     takt,
 )
 
-from custom_components.stromwacht.const import DOMAIN, EVENT_ALARM
+from custom_components.stromwacht.const import (
+    CONF_DAUERLAUF_H,
+    CONF_HAUS_ENTITY,
+    CONF_HAUS_REGELN_AUS,
+    CONF_I,
+    CONF_KREISE,
+    CONF_MAX_A,
+    CONF_NAME,
+    CONF_NOTIFY,
+    CONF_P,
+    CONF_R_OHM,
+    CONF_REGELN_AUS,
+    CONF_RUHE_BIS,
+    CONF_RUHE_VON,
+    CONF_SENSITIVITY,
+    CONF_BASELINE_DAYS,
+    CONF_U,
+    DOMAIN,
+    EVENT_ALARM,
+    VERSION,
+)
 from custom_components.stromwacht.core.model import KRITISCH, NORMAL, WARNUNG
 
 
@@ -212,3 +232,124 @@ async def test_leere_kreise_laden_ohne_absturz(hass, uhr):
     await hass.async_block_till_done()
     assert not hass.data[DOMAIN][entry.entry_id].kreise
     assert hass.states.get("binary_sensor.stromwacht_alarm") is not None
+
+
+async def test_config_flow_legt_kreis_an_und_validiert_sensoren(hass, uhr):
+    messwerte_setzen(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    assert result["type"] == "form"
+    assert result["step_id"] == "user"
+
+    basis = {
+        CONF_NAME: "Küche",
+        CONF_P: "sensor.dose_p",
+        CONF_I: "sensor.dose_i",
+        CONF_U: "sensor.dose_u",
+        CONF_MAX_A: 10,
+        CONF_DAUERLAUF_H: 6,
+        CONF_R_OHM: 1.0,
+    }
+    bad = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**basis, CONF_P: "sensor.gibt_es_nicht"}
+    )
+    assert bad["type"] == "form"
+    assert bad["errors"] == {"base": "entity_not_found"}
+
+    good = await hass.config_entries.flow.async_configure(
+        result["flow_id"], basis
+    )
+    assert good["type"] == "create_entry"
+    assert good["title"] == "StromWacht"
+    assert good["data"][CONF_KREISE][0][CONF_NAME] == "Küche"
+
+
+async def test_options_flow_registriert_und_zaehler_bleibt_aus(hass, uhr):
+    messwerte_setzen(hass)
+    entry = entry_anlegen(hass, haus_entity="sensor.zahler_p")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "form"
+    assert result["step_id"] == "init"
+
+    # Zähler-Check wurde nie gespeichert → Default muss ["zaehler"] bleiben.
+    menu = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_HAUS_ENTITY: "sensor.zahler_p",
+            CONF_NOTIFY: "",
+            CONF_SENSITIVITY: 2.0,
+            CONF_BASELINE_DAYS: 14,
+            CONF_RUHE_VON: 22,
+            CONF_RUHE_BIS: 7,
+        },
+    )
+    assert menu["type"] == "menu"
+    assert "abschliessen" in menu["menu_options"]
+
+    done = await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": "abschliessen"}
+    )
+    assert done["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options[CONF_HAUS_REGELN_AUS] == ["zaehler"]
+
+
+async def test_options_flow_weitere_kreise_hinzufuegen(hass, uhr):
+    messwerte_setzen(hass)
+    hass.states.async_set("sensor.werk_p", "50")
+    entry = entry_anlegen(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    menu = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_SENSITIVITY: 2.0,
+            CONF_BASELINE_DAYS: 14,
+            CONF_RUHE_VON: 22,
+            CONF_RUHE_BIS: 7,
+        },
+    )
+    assert menu["type"] == "menu"
+    assert "kreis_hinzu" in menu["menu_options"]
+
+    form = await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": "kreis_hinzu"}
+    )
+    assert form["type"] == "form"
+    assert form["step_id"] == "kreis_hinzu"
+
+    menu2 = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        {
+            CONF_NAME: "Werkstatt",
+            CONF_P: "sensor.werk_p",
+            CONF_DAUERLAUF_H: 6,
+            CONF_R_OHM: 1.0,
+        },
+    )
+    assert menu2["type"] == "menu"
+
+    done = await hass.config_entries.options.async_configure(
+        menu2["flow_id"], {"next_step_id": "abschliessen"}
+    )
+    assert done["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert [k[CONF_NAME] for k in entry.options[CONF_KREISE]] == ["Küche", "Werkstatt"]
+    assert hass.states.get("sensor.stromwacht_werkstatt_status") is not None
+
+
+async def test_karte_wird_automatisch_geladen(hass, uhr):
+    messwerte_setzen(hass)
+    entry = entry_anlegen(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    urls = hass.data.get("frontend_extra_module_url", set())
+    if hasattr(urls, "urls"):
+        urls = urls.urls
+    assert f"/stromwacht/stromwacht-card.js?v={VERSION}" in urls

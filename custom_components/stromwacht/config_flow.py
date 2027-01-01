@@ -6,15 +6,8 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
-
-try:
-    # self.config_entry gibt es erst ab HA 2024.12; für ältere Versionen
-    # existiert diese Basisklasse (holt den Eintrag über self.handler).
-    from homeassistant.config_entries import OptionsFlowWithConfigEntry as _OptionsFlowBase
-except ImportError:  # HA 2024.12+
-    _OptionsFlowBase = OptionsFlow
 
 from .const import (
     CONF_BASELINE_DAYS,
@@ -113,6 +106,15 @@ def _name_doppelt(name: str, kreise: list[dict], ausnahme: str | None = None) ->
     )
 
 
+def _entity_fehlt(hass: HomeAssistant, kreis: dict[str, Any]) -> bool:
+    """True, wenn ein konfigurierter Sensor nicht (mehr) existiert."""
+    for feld in (CONF_P, CONF_I, CONF_U):
+        entity_id = kreis.get(feld)
+        if entity_id and hass.states.get(entity_id) is None:
+            return True
+    return False
+
+
 class StromWachtConfigFlow(ConfigFlow, domain=DOMAIN):
     """Behandelt den Config Flow."""
 
@@ -120,17 +122,34 @@ class StromWachtConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         """Erster Schritt: der erste Kreis (meist eine Steckdose)."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            await self.async_set_unique_id(DOMAIN)
-            self._abort_if_unique_id_configured()
-            return self.async_create_entry(
-                title="StromWacht",
-                data={CONF_KREISE: [_kreis_aus_form(user_input)]},
-            )
-        return self.async_show_form(step_id="user", data_schema=_kreis_schema())
+            kreis = _kreis_aus_form(user_input)
+            if _entity_fehlt(self.hass, kreis):
+                errors["base"] = "entity_not_found"
+            else:
+                await self.async_set_unique_id(DOMAIN)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title="StromWacht",
+                    data={CONF_KREISE: [kreis]},
+                )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_kreis_schema(user_input if user_input is not None else None),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,
+    ) -> "StromWachtOptionsFlow":
+        """Options-Flow registrieren (macht „Konfigurieren“ sichtbar)."""
+        return StromWachtOptionsFlow()
 
 
-class StromWachtOptionsFlow(_OptionsFlowBase):
+class StromWachtOptionsFlow(OptionsFlow):
     """Grundeinstellungen, danach Kreise hinzufügen, bearbeiten oder entfernen."""
 
     def __init__(self) -> None:
@@ -140,11 +159,8 @@ class StromWachtOptionsFlow(_OptionsFlowBase):
 
     @property
     def _entry(self) -> ConfigEntry:
-        """ConfigEntry unabhängig von der HA-Version holen."""
-        try:
-            return self.config_entry
-        except AttributeError:  # HA vor 2024.12
-            return self.hass.config_entries.async_get_entry(self.handler)
+        """Der zum Options-Flow gehörende ConfigEntry (HA 2024.12+)."""
+        return self.config_entry
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         if user_input is None:
@@ -157,6 +173,12 @@ class StromWachtOptionsFlow(_OptionsFlowBase):
     def _global_schema(self) -> vol.Schema:
         e = self._entry
         ruhe = (_current(e, CONF_RUHE_VON, DEFAULT_RUHE[0]), _current(e, CONF_RUHE_BIS, DEFAULT_RUHE[1]))
+        # „Zähler-Check“ ist standardmäßig aus; auch wenn die Option noch nie
+        # gespeichert wurde, muss das Formular diesen Default anzeigen und
+        # beim Speichern beibehalten (nicht stillschweigend aktivieren).
+        haus_regeln_aus = _current(e, CONF_HAUS_REGELN_AUS, None)
+        if haus_regeln_aus is None:
+            haus_regeln_aus = ["zaehler"]
         return vol.Schema(
             {
                 vol.Optional(
@@ -167,7 +189,7 @@ class StromWachtOptionsFlow(_OptionsFlowBase):
                 ): str,
                 vol.Optional(
                     CONF_HAUS_REGELN_AUS,
-                    default=list(_current(e, CONF_HAUS_REGELN_AUS, []) or []),
+                    default=list(haus_regeln_aus),
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=REGELN_HAUS,
@@ -192,13 +214,18 @@ class StromWachtOptionsFlow(_OptionsFlowBase):
     async def async_step_menu(self, user_input: dict[str, Any] | None = None):
         optionen = ["kreis_hinzu"]
         if self._kreise:
-            optionen.append("kreis_bearbeiten")
-        optionen.append("abschliessen")
+            optionen.extend(["kreis_bearbeiten", "abschliessen"])
         return self.async_show_menu(step_id="menu", menu_options=optionen)
 
     async def async_step_kreis_hinzu(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
             kreis = _kreis_aus_form(user_input)
+            if _entity_fehlt(self.hass, kreis):
+                return self.async_show_form(
+                    step_id="kreis_hinzu",
+                    data_schema=_kreis_schema(kreis),
+                    errors={"base": "entity_not_found"},
+                )
             if _name_doppelt(kreis[CONF_NAME], self._kreise):
                 return self.async_show_form(step_id="kreis_hinzu", data_schema=_kreis_schema(kreis), errors={"base": "name_doppelt"})
             self._kreise.append(kreis)
@@ -234,6 +261,12 @@ class StromWachtOptionsFlow(_OptionsFlowBase):
                 return await self.async_step_menu()
             daten = {k: v for k, v in user_input.items() if k != _LOESCHEN}
             kreis = _kreis_aus_form(daten)
+            if _entity_fehlt(self.hass, kreis):
+                return self.async_show_form(
+                    step_id="kreis_edit",
+                    data_schema=schema,
+                    errors={"base": "entity_not_found"},
+                )
             if _name_doppelt(kreis[CONF_NAME], self._kreise, ausnahme=aktuell[CONF_NAME]):
                 return self.async_show_form(step_id="kreis_edit", data_schema=schema, errors={"base": "name_doppelt"})
             self._kreise[self._kreise.index(aktuell)] = kreis
@@ -242,10 +275,9 @@ class StromWachtOptionsFlow(_OptionsFlowBase):
 
     async def async_step_abschliessen(self, user_input: dict[str, Any] | None = None):
         if not self._kreise:
-            # Ohne Kreis wäre die Integration ein No-op — lieber hier stoppen.
-            return self.async_show_form(
-                step_id="abschliessen", data_schema=vol.Schema({}), errors={"base": "keine_kreise"}
-            )
+            # Ohne Kreis wäre die Integration ein No-op — zurück ins Menü,
+            # wo nur „Kreis hinzufügen“ angeboten wird.
+            return await self.async_step_menu()
         return self.async_create_entry(
             title="", data={**self._global, CONF_KREISE: self._kreise}
         )

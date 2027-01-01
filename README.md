@@ -36,12 +36,40 @@ Lastanstieg, überlastete Leitungen hinter dem Messpunkt.
 
 ## Installation
 
-**HACS (benutzerdefiniertes Repository):**
-HACS → ⋮ → *Benutzerdefinierte Repositories* → `HatchetMan111/StromWacht`,
-Kategorie *Integration* → herunterladen → Home Assistant neu starten.
+**Voraussetzung:** Home Assistant **2024.12 oder neuer**.
 
-**Manuell:** `custom_components/stromwacht` nach `config/custom_components/`
-kopieren und Home Assistant neu starten.
+| Home Assistant | Installationsweg |
+|----------------|------------------|
+| **2026.11 oder neuer** | Integrierter **Marketplace** (HACS wird nicht mehr benötigt; ab 2026.12 wird ein altes HACS beim Start migriert/entfernt) |
+| **2024.12 – 2026.10** | **HACS 2.x** |
+
+### Weg A – Marketplace (Home Assistant 2026.11+)
+
+1. In Home Assistant links in der Seitenleiste **Entdecken** (Marketplace) öffnen
+2. Oben rechts auf **Über Link hinzufügen** klicken
+3. Den Hinweisdialog bestätigen: **„Ich bin mir der Risiken bewusst und stimme zu“** anhaken → **Fortfahren**
+4. Im Dialog **Über einen GitHub-Link hinzufügen**:
+   - Falls noch keine GitHub-Verbindung besteht, **GitHub verbinden** wählen und den angezeigten Code unter `https://github.com/login/device` eingeben
+   - Als GitHub-Link `https://github.com/HatchetMan111/StromWacht` eintragen
+   - **Hinzufügen** klicken – die Kategorie wird automatisch als **Integration** erkannt
+5. Unter **Entdecken** nach **StromWacht** suchen und **installieren**
+6. Home Assistant **neu starten**
+
+### Weg B – HACS (Home Assistant 2024.12 – 2026.10)
+
+1. **HACS 2.x** in Home Assistant einrichten (HACS verbindet sich beim Setup per GitHub-Device-Code mit deinem GitHub-Konto)
+2. **HACS → Integrationen → ⋮ → Eigene Repositories**
+3. URL `https://github.com/HatchetMan111/StromWacht` eintragen, Kategorie **Integration**
+4. **StromWacht** suchen → **Herunterladen**
+5. Home Assistant **neu starten**
+
+> **Hinweis:** HACS installiert immer das neueste GitHub-**Release** (nicht den `main`-Branch).
+> Das aktuelle Release ist **v0.2.0**. Falls HACS noch eine alte Version anzeigt: Repository in HACS aktualisieren/refreshen und erneut herunterladen.
+
+### Manuell
+
+`custom_components/stromwacht` nach `config/custom_components/` kopieren und
+Home Assistant neu starten.
 
 ## Einrichtung
 
@@ -126,8 +154,9 @@ type: custom:stromwacht-card
 #   - sensor.stromwacht_kueche_status
 ```
 
-Die Card wird bei der Einrichtung automatisch als Lovelace-Ressource registriert
-(`/stromwacht/stromwacht-card.js`). Im YAML-Modus von Lovelace `resources.yaml` ergänzen.
+Die Card wird bei der Einrichtung automatisch als Frontend-Modul geladen
+(`/stromwacht/stromwacht-card.js?v=0.2.0`) – eine manuelle Lovelace-Ressource ist
+nicht nötig.
 
 ## Grenzen, die man kennen sollte
 
@@ -143,13 +172,33 @@ Die Card wird bei der Einrichtung automatisch als Lovelace-Ressource registriert
 ## Entwicklung
 
 ```bash
-python3 -m pytest -q          # 79 Tests (73 Kern + 6 HA-Harness)
-cd dashboard && npm run build:ha   # Card bauen → custom_components/stromwacht/
+python -m pip install -r requirements_test.txt
+python -m pytest -q              # 89 Tests (78 Kern + 11 HA-Harness)
+cd dashboard && npm run build:ha # Card bauen → custom_components/stromwacht/
 ```
 
 Der Kern (`custom_components/stromwacht/core/`) hat keine Home-Assistant-Importe
 und ist vollständig mit unittest getestet. Die Stunden-Baseline stammt aus der
 [Hausmeister-Engine](https://github.com/HatchetMan111/HausmeisterServer).
+
+Die GitHub-Action prüft bei jedem Push Hassfest, HACS-Konformität und die Tests.
+
+---
+
+## Changelog
+
+### 0.2.0
+- 🐛 **Kritischer Fix:** Options-Flow war nicht registriert (`async_get_options_flow` fehlte) – „Konfigurieren“ war in Home Assistant nicht erreichbar; jetzt lassen sich Grundeinstellungen und Kreise wieder über die UI verwalten
+- 🐛 **Fix:** „Zähler-Check“ bleibt beim Speichern der Optionen standardmäßig deaktiviert (vorher wurde `haus_regeln_aus` beim ersten Speichern auf `[]` gesetzt und die Regel damit ungewollt aktiviert)
+- 🐛 **Fix:** Options-Flow hängt nicht mehr am veralteten `OptionsFlowWithConfigEntry`; Menü ohne Kreise bietet keinen Sackgassen-„Abschließen“-Schritt mehr, Sensor-Validierung ergänzt
+- 🐛 **Fix:** Stromsprung-Erkennung prüft jetzt das echte Alter des Referenzwerts (langsam meldende Steckdosen erzeugen keine falschen „Sprünge“ mehr)
+- 🐛 **Fix:** Collector ignoriert `None`-States (Entfernen von Entitäten) sauber
+- 🐛 **Fix Card:** `customElements`/`customCards` gegen Doppelregistrierung abgesichert, Darstellung nur noch bei relevanten Sensor-Updates (requestAnimationFrame), `disconnectedCallback` räumt auf, `getStubConfig`/statische Grid-Optionen ergänzt
+- ✨ **Dev/HACS:** Karte wird über `add_extra_js_url` automatisch geladen (kein Lovelace-Resource-Hack mehr); `hacs.json` bereinigt (ungültiges `domains`-Feld entfernt, Mindestversion 2024.12), Manifest-Abhängigkeiten `frontend`/`http`, `integration_type: hub`, `CONFIG_SCHEMA`, GitHub-Action für Hassfest/HACS/Tests
+- 🧪 89 Tests (78 Kern + 11 HA-Harness), inkl. Config-/Options-Flow, Karten-Registrierung und Sprung-Erkennung
+
+### 0.1.0
+- Erste Version: StromWacht-Integration + React/Vite-Dashboard-Card
 
 ## Lizenz
 

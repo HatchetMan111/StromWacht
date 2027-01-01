@@ -402,12 +402,19 @@ class KreisWatch:
         # selten meldenden Steckdosen ist der älteste Wert im Puffer weit weg
         # — dann ist jede Änderung ein „Sprung“, deshalb erst ab ~1 Hz bewerten.
         ref = None
+        ref_ts = None
         grenze = now - timedelta(seconds=1.5)
         for ts, value in self._i_hist:
             if ts > grenze:
                 break
             ref = value
-        if ref is None or (now - grenze).total_seconds() > 5:
+            ref_ts = ts
+        # Nur bewerten, wenn tatsächlich ein ~1 Hz vorliegender Referenzwert
+        # existiert; bei langsam meldenden Steckdosen (z. B. alle 10 s) ist
+        # jede Änderung sonst ein falscher „Sprung“.
+        if ref is None or ref_ts is None:
+            return
+        if (now - ref_ts).total_seconds() > 5:
             return
         if self.i - ref < self.cfg.sprung_a:
             return

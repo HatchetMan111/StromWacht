@@ -259,6 +259,13 @@ class SprungTest(unittest.TestCase):
         spielen(w, T0, 20, i=lambda t: float(t.second))
         self.assertEqual(w.spruenge, 0)
 
+    def test_langsam_meldende_steckdose_zaehlt_keine_spruenge(self):
+        # Meldet nur alle 10 s: eine Änderung ist kein Sprung im 1-Hz-Sinn.
+        w = KreisWatch(KreisConfig("Test", i_entity="i"))
+        spielen(w, T0, 10, schritt=10.0, i=0.0)
+        spielen(w, T0 + timedelta(seconds=10), 10, schritt=10.0, i=8.0)
+        self.assertEqual(w.spruenge, 0)
+
     def test_mehr_spruenge_als_ueblich(self):
         w = KreisWatch(KreisConfig("Test", i_entity="i"))
         for tag in range(3):

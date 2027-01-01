@@ -257,6 +257,8 @@ class StromWachtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._publish(now, force=any(art == ALARM for art, _ in ereignisse))
 
     def _verarbeiten(self, state) -> bool:
+        if state is None or getattr(state, "state", None) is None:
+            return False
         try:
             # Geräte melden teils „12,5“ oder „12.5 W“ — beides normalisieren.
             wert = float(str(state.state).replace(",", ".").split()[0])

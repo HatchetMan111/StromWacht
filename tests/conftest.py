@@ -39,8 +39,8 @@ class Uhr:
 
 
 @pytest.fixture
-def uhr(freezer, hass):
-    hass.config.set_time_zone("Europe/Berlin")
+async def uhr(freezer, hass):
+    await hass.config.async_set_time_zone("Europe/Berlin")
     return Uhr(freezer)
 
 
@@ -56,20 +56,22 @@ def speicher_im_arbeitsspeicher(hass_storage):
 
 
 @pytest.fixture
-def dienst_mitschrift(hass):
+def dienst_mitschrift(hass, monkeypatch):
     """Zeichnet alle Dienstaufrufe auf.
 
     Dauerhafte Meldungen legen seit HA 2023.7 keine Zustände mehr an,
     deshalb wird hier der Dienst selbst beobachtet.
     """
+    from homeassistant.core import ServiceRegistry
+
     aufrufe = []
-    orig = hass.services.async_call
+    orig = ServiceRegistry.async_call
 
-    async def mitschreiber(domain, service, service_data=None, **kwargs):
+    async def mitschreiber(self, domain, service, service_data=None, **kwargs):
         aufrufe.append((domain, service, dict(service_data or {})))
-        return await orig(domain, service, service_data, **kwargs)
+        return await orig(self, domain, service, service_data, **kwargs)
 
-    hass.services.async_call = mitschreiber
+    monkeypatch.setattr(ServiceRegistry, "async_call", mitschreiber)
     return aufrufe
 
 

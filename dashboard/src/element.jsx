@@ -8,13 +8,21 @@ export class StromWachtCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._hass = null;
-    this._config = {};
+    this._config = { title: "StromWacht" };
     this._root = null;
+    this._frame = null;
+    this._sig = "";
+    this._lastConnected = undefined;
   }
 
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    const connected = hass ? hass.connected : undefined;
+    const sig = this._stateSig(hass);
+    if (sig === this._sig && connected === this._lastConnected) return;
+    this._sig = sig;
+    this._lastConnected = connected;
+    this._scheduleRender();
   }
 
   get hass() {
@@ -22,23 +30,70 @@ export class StromWachtCard extends HTMLElement {
   }
 
   setConfig(config) {
+    if (!config || typeof config !== "object" || Array.isArray(config)) {
+      throw new Error("Ungültige Konfiguration für die StromWacht-Card");
+    }
     this._config = { title: "StromWacht", ...config };
-    this._render();
+    this._sig = "";
+    this._scheduleRender();
   }
 
   connectedCallback() {
-    this._render();
+    this._scheduleRender();
+  }
+
+  disconnectedCallback() {
+    if (this._frame !== null) {
+      cancelAnimationFrame(this._frame);
+      this._frame = null;
+    }
+  }
+
+  static getStubConfig() {
+    return {};
   }
 
   getCardSize() {
     return 4;
   }
 
-  getGridOptions() {
+  static getGridOptions() {
     return { min_rows: 2 };
   }
 
+  getGridOptions() {
+    return StromWachtCard.getGridOptions();
+  }
+
+  _stateSig(hass) {
+    if (!hass || !hass.states) return "";
+    let ids;
+    if (Array.isArray(this._config.entities) && this._config.entities.length) {
+      ids = [...this._config.entities];
+    } else {
+      ids = Object.keys(hass.states).filter((id) =>
+        id.startsWith("sensor.stromwacht_")
+      );
+    }
+    ids.sort();
+    return ids
+      .map((id) => {
+        const state = hass.states[id];
+        return `${id}:${state ? state.state : ""}:${state ? state.last_updated : ""}`;
+      })
+      .join("|");
+  }
+
+  _scheduleRender() {
+    if (this._frame !== null) return;
+    this._frame = requestAnimationFrame(() => {
+      this._frame = null;
+      this._render();
+    });
+  }
+
   _render() {
+    if (!this._hass) return;
     if (!this._root) {
       this._root = createRoot(this.shadowRoot);
     }

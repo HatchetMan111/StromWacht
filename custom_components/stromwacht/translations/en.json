@@ -17,7 +17,8 @@
       }
     },
     "error": {
-      "name_doppelt": "This name is already used by another circuit."
+      "name_doppelt": "This name is already used by another circuit.",
+      "entity_not_found": "At least one selected sensor does not exist."
     },
     "abort": {
       "already_configured": "StromWacht is already set up."
@@ -83,7 +84,8 @@
       }
     },
     "error": {
-      "name_doppelt": "This name is already used by another circuit."
+      "name_doppelt": "This name is already used by another circuit.",
+      "entity_not_found": "At least one selected sensor does not exist."
     }
   },
   "selector": {

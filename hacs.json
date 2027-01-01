@@ -1,5 +1,6 @@
 {
   "name": "StromWacht",
   "render_readme": true,
-  "domains": ["sensor", "binary_sensor"]
+  "homeassistant": "2024.12.0",
+  "content_in_root": false
 }

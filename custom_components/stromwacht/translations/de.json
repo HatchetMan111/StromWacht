@@ -17,7 +17,8 @@
       }
     },
     "error": {
-      "name_doppelt": "Dieser Name wird bereits von einem anderen Kreis verwendet."
+      "name_doppelt": "Dieser Name wird bereits von einem anderen Kreis verwendet.",
+      "entity_not_found": "Mindestens ein gewählter Sensor existiert nicht."
     },
     "abort": {
       "already_configured": "StromWacht ist bereits eingerichtet."
@@ -83,7 +84,8 @@
       }
     },
     "error": {
-      "name_doppelt": "Dieser Name wird bereits von einem anderen Kreis verwendet."
+      "name_doppelt": "Dieser Name wird bereits von einem anderen Kreis verwendet.",
+      "entity_not_found": "Mindestens ein gewählter Sensor existiert nicht."
     }
   },
   "selector": {

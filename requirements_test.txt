@@ -1,5 +1,5 @@
-pytest==7.3.1
-pytest-asyncio==0.20.3
-pytest-homeassistant-custom-component==0.13.45
-pytest-freezer==0.4.6
+pytest>=8
+pytest-homeassistant-custom-component==0.13.205
+home-assistant-frontend==20250109.2
+pytest-freezer
 voluptuous

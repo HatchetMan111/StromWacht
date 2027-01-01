@@ -9,7 +9,7 @@ except ImportError:  # HA vor 2024.3
     from homeassistant.helpers.entity import DeviceInfo  # type: ignore[attr-defined]
 
 DOMAIN = "stromwacht"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 # Globale Einstellungen (liegen in den Optionen)
