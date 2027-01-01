@@ -185,6 +185,18 @@ Die GitHub-Action prüft bei jedem Push Hassfest, HACS-Konformität und die Test
 
 ---
 
+## 🧪 Live-Test (01.01.2027)
+
+Getestet auf einem Proxmox-VE-Host in einem Debian-13-LXC (`ha-test`, `10.120.1.56`) mit **Home Assistant 2026.12.4**:
+
+- **Marketplace:** Repository per GitHub-Link hinzugefügt (Kategorie `integration` automatisch erkannt), **v0.2.0** installiert, HA neu gestartet, Integration per Config-Flow mit Testsensoren (`strom_p_test`, `strom_i_test`, `strom_u_test`) eingerichtet → Status, Zuleitungswiderstand und Alarm-Entität; Live-Werte 100 W / 0,4 A / 230 V korrekt.
+- **Options-Flow live:** „Konfigurieren“ ist erreichbar (Init-Formular → Menü → Kreise/Haus); Haus-Zähler `strom_haus_test` ergänzt → `sensor.stromwacht_haus_status` und `sensor.stromwacht_unvermessener_rest` (900 W) erscheinen; `haus_regeln_aus` bleibt beim Speichern ohne Auswahl auf `["zaehler"]` (Zähler-Check default aus).
+- **Alarm live:** Strom auf 12 A gesetzt → nach ~61 s Status `kritisch`, aktive Regel `ueberstrom`, `binary_sensor.stromwacht_alarm` `on`; Strom auf 0,5 A gesetzt → nach ~74 s Status `normal`, Alarm `off`.
+- **Card:** Wird automatisch per `add_extra_js_url` geladen, findet die Kreise automatisch und rendert mit manueller `entities`-Liste; keine Konsolenfehler.
+- **Tests:** `pytest` 89/89 grün, `npm run build:ha` erfolgreich, `py_compile` ohne Befund.
+
+---
+
 ## Changelog
 
 ### 0.2.0
